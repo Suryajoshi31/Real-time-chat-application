@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
-import Home from "./pages/Home";
+import Chat from "./pages/Chat";
 
 function AppContent() {
   const { user, loading } = useAuth();
@@ -20,7 +20,7 @@ function AppContent() {
   }
 
   if (user) {
-    return <Home />;
+    return <Chat />;
   }
 
   return isLogin ? (

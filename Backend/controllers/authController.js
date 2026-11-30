@@ -28,6 +28,7 @@ const register = async (req, res) => {
       token: generateToken(user._id),
     });
   } catch (error) {
+    console.error("Register error:", error);
     if (error.name === "ValidationError") {
       const messages = Object.values(error.errors).map((err) => err.message);
       return res.status(400).json({ message: messages.join(", ") });
@@ -61,6 +62,7 @@ const login = async (req, res) => {
       token: generateToken(user._id),
     });
   } catch (error) {
+    console.error("Login error:", error);
     res.status(500).json({ message: "Server error" });
   }
 };
