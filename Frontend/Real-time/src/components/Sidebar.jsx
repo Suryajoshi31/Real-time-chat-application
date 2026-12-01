@@ -1,23 +1,37 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import {
+  getInitials,
+  getAvatarColor,
+  formatSidebarTime,
+} from "../utils/chatHelpers";
 
-export default function Sidebar({ chatList, selectedChat, onSelectChat }) {
+export default function Sidebar({
+  users,
+  selectedUser,
+  onSelectUser,
+  onlineUserIds,
+  loadingUsers,
+}) {
   const [search, setSearch] = useState("");
   const { user, logout } = useAuth();
 
-  // Get user initials
-  const getUserInitials = (name) => {
-    if (!name) return "U";
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2);
-  };
+  const filteredUsers = users.filter((u) => {
+    const query = search.trim().toLowerCase();
+    if (!query) return true;
+    return (
+      u.name.toLowerCase().includes(query) ||
+      u.email.toLowerCase().includes(query) ||
+      (u.lastMessage && u.lastMessage.toLowerCase().includes(query))
+    );
+  });
 
   return (
-    <div className="w-full md:w-[400px] border-r border-gray-200 flex flex-col bg-white rounded-l-2xl">
+    <div
+      className={`${
+        selectedUser ? "hidden md:flex" : "flex"
+      } w-full md:w-[400px] border-r border-gray-200 flex-col bg-white rounded-l-2xl`}
+    >
       {/* Header */}
       <div className="px-5 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -28,18 +42,27 @@ export default function Sidebar({ chatList, selectedChat, onSelectChat }) {
             Pulse
           </span>
         </div>
-        <button className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 transition text-gray-500 cursor-pointer">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-        </button>
+        <div className="text-xs text-gray-400 font-medium">
+          {users.length} {users.length === 1 ? "user" : "users"}
+        </div>
       </div>
 
       {/* Search */}
       <div className="px-5 pb-3">
         <div className="relative">
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
           </svg>
           <input
             type="text"
@@ -51,82 +74,114 @@ export default function Sidebar({ chatList, selectedChat, onSelectChat }) {
         </div>
       </div>
 
-      {/* Chat List */}
+      {/* Users / Chat List */}
       <div className="flex-1 overflow-y-auto">
-        {chatList.map((chat, index) => (
-          <div
-            key={index}
-            onClick={() => onSelectChat(index)}
-            className={`flex items-center gap-3 px-5 py-3.5 cursor-pointer transition ${
-              selectedChat === index
-                ? "bg-gray-50 border-l-[3px] border-[#c8e64a]"
-                : "hover:bg-gray-50 border-l-[3px] border-transparent"
-            }`}
-          >
-            {/* Avatar */}
-            <div className="relative shrink-0">
-              <div className={`w-11 h-11 rounded-full ${chat.color} flex items-center justify-center`}>
-                <span className="text-sm font-semibold text-gray-800">
-                  {chat.initials}
-                </span>
-              </div>
-              {/* Online indicator */}
-              <div
-                className={`absolute bottom-0 left-0 w-3 h-3 rounded-full border-2 border-white ${
-                  chat.online ? "bg-green-500" : "bg-gray-300"
-                }`}
-              ></div>
-            </div>
-
-            {/* Chat info */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-gray-900 truncate">
-                  User {index + 1}
-                </h3>
-                <span className="text-xs text-gray-400 shrink-0 ml-2">
-                  {chat.time}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 truncate mt-0.5">
-                {chat.lastMessage}
-              </p>
-            </div>
-
-            {/* Unread badge */}
-            {chat.unread > 0 && (
-              <div className="w-5 h-5 rounded-full bg-[#c8e64a] flex items-center justify-center shrink-0">
-                <span className="text-[10px] font-bold text-gray-800">
-                  {chat.unread}
-                </span>
-              </div>
-            )}
+        {loadingUsers ? (
+          <div className="px-5 py-8 text-center text-sm text-gray-400">
+            Loading users...
           </div>
-        ))}
+        ) : filteredUsers.length === 0 ? (
+          <div className="px-6 py-10 text-center text-sm text-gray-400">
+            {users.length === 0
+              ? "No other users registered yet. Create a second account to start chatting!"
+              : "No users match your search."}
+          </div>
+        ) : (
+          filteredUsers.map((chatUser) => {
+            const isSelected = selectedUser?._id === chatUser._id;
+            const isOnline = onlineUserIds.has(chatUser._id);
+
+            return (
+              <div
+                key={chatUser._id}
+                onClick={() => onSelectUser(chatUser)}
+                className={`flex items-center gap-3 px-5 py-3.5 cursor-pointer transition ${
+                  isSelected
+                    ? "bg-gray-50 border-l-[3px] border-[#c8e64a]"
+                    : "hover:bg-gray-50 border-l-[3px] border-transparent"
+                }`}
+              >
+                {/* Avatar */}
+                <div className="relative shrink-0">
+                  <div
+                    className={`w-11 h-11 rounded-full ${getAvatarColor(
+                      chatUser._id
+                    )} flex items-center justify-center`}
+                  >
+                    <span className="text-sm font-semibold text-gray-800">
+                      {getInitials(chatUser.name)}
+                    </span>
+                  </div>
+                  {/* Online indicator */}
+                  <div
+                    className={`absolute bottom-0 left-0 w-3 h-3 rounded-full border-2 border-white ${
+                      isOnline ? "bg-green-500" : "bg-gray-300"
+                    }`}
+                  ></div>
+                </div>
+
+                {/* User info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-gray-900 truncate">
+                      {chatUser.name}
+                    </h3>
+                    <span className="text-xs text-gray-400 shrink-0 ml-2">
+                      {formatSidebarTime(chatUser.lastMessageTime)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 truncate mt-0.5">
+                    {chatUser.lastMessage || "Say hello to start chatting"}
+                  </p>
+                </div>
+
+                {/* Unread badge */}
+                {chatUser.unreadCount > 0 && (
+                  <div className="w-5 h-5 rounded-full bg-[#c8e64a] flex items-center justify-center shrink-0">
+                    <span className="text-[10px] font-bold text-gray-800">
+                      {chatUser.unreadCount}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* Current User */}
       <div className="px-5 py-4 border-t border-gray-200 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="relative">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="relative shrink-0">
             <div className="w-9 h-9 rounded-full bg-[#c8e64a] flex items-center justify-center">
               <span className="text-xs font-semibold text-gray-800">
-                {getUserInitials(user?.name)}
+                {getInitials(user?.name)}
               </span>
             </div>
             <div className="absolute bottom-0 left-0 w-2.5 h-2.5 rounded-full bg-green-500 border-2 border-white"></div>
           </div>
-          <span className="text-sm font-medium text-gray-800">
+          <span className="text-sm font-medium text-gray-800 truncate">
             {user?.name || "User"}
           </span>
         </div>
         <button
           onClick={logout}
-          className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 transition text-gray-400 hover:text-gray-600 cursor-pointer"
+          className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 transition text-gray-400 hover:text-gray-600 cursor-pointer shrink-0"
           title="Logout"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-5 h-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
+            />
           </svg>
         </button>
       </div>
