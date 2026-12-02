@@ -7,7 +7,7 @@ import AddFriendModal from "../components/AddFriendModal";
 import ConversationInfoPanel from "../components/ConversationInfoPanel";
 import { getMessagePreview } from "../utils/chatHelpers";
 
-const API_BASE = "http://localhost:5000";
+const API_BASE = "https://real-time-chat-application-2-axy2.onrender.com";
 
 export default function Chat() {
   const { user, logout } = useAuth();
