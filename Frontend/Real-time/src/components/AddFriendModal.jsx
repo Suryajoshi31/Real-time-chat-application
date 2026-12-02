@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { getInitials, getAvatarColor } from "../utils/chatHelpers";
+import { API_BASE_URL } from "../config";
 
-const API_BASE = "https://real-time-chat-application-2-axy2.onrender.com";
+const API_BASE = API_BASE_URL;
 
 export default function AddFriendModal({
   isOpen,

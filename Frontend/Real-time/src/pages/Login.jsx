@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
+import { AUTH_API_URL } from "../config";
 
-const API_URL = "https://real-time-chat-application-2-axy2.onrender.com/api/auth";
+const API_URL = AUTH_API_URL;
 
 export default function Login({ onSwitchToRegister }) {
   const [email, setEmail] = useState("");

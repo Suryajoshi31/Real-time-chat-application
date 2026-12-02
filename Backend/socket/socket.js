@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const Message = require("../models/Message");
+const { isOriginAllowed } = require("../config/cors");
 
 let io;
 const onlineUsers = new Map(); // userId -> Set<socketId>
@@ -46,7 +47,10 @@ const initSocket = (httpServer) => {
   io = new Server(httpServer, {
     maxHttpBufferSize: 10 * 1024 * 1024, // 10 MB for media/file attachments
     cors: {
-      origin: "*",
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin)) return callback(null, true);
+        return callback(new Error("Not allowed by CORS"));
+      },
       methods: ["GET", "POST", "DELETE"],
     },
   });
