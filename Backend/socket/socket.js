@@ -77,6 +77,7 @@ const initSocket = (httpServer) => {
 
     // Join personal room for multi-tab delivery
     socket.join(userId);
+    socket.typingTargets = new Set();
 
     // Track online status
     if (!onlineUsers.has(userId)) {
@@ -113,8 +114,15 @@ const initSocket = (httpServer) => {
 
           const payload = formatMessage(saved);
 
+          // Clear typing state once message is sent
+          const targetId = receiverId.toString();
+          if (socket.typingTargets.has(targetId)) {
+            socket.typingTargets.delete(targetId);
+            io.to(targetId).emit("userStopTyping", { senderId: userId });
+          }
+
           // Deliver instantly to User B (all connected tabs/sockets)
-          io.to(receiverId.toString()).emit("receiveMessage", payload);
+          io.to(targetId).emit("receiveMessage", payload);
 
           // Sync to sender's other tabs (excluding the sending socket)
           socket.to(userId).emit("receiveMessage", payload);
@@ -147,20 +155,28 @@ const initSocket = (httpServer) => {
 
     // Typing indicators
     socket.on("typing", ({ receiverId }) => {
-      if (receiverId) {
-        io.to(receiverId.toString()).emit("userTyping", { senderId: userId });
-      }
+      if (!receiverId) return;
+      const targetId = receiverId.toString();
+      socket.typingTargets.add(targetId);
+      io.to(targetId).emit("userTyping", { senderId: userId });
     });
 
     socket.on("stopTyping", ({ receiverId }) => {
-      if (receiverId) {
-        io.to(receiverId.toString()).emit("userStopTyping", {
-          senderId: userId,
-        });
-      }
+      if (!receiverId) return;
+      const targetId = receiverId.toString();
+      socket.typingTargets.delete(targetId);
+      io.to(targetId).emit("userStopTyping", {
+        senderId: userId,
+      });
     });
 
     socket.on("disconnect", () => {
+      // Clear any active typing indicators for this socket
+      socket.typingTargets.forEach((targetId) => {
+        io.to(targetId).emit("userStopTyping", { senderId: userId });
+      });
+      socket.typingTargets.clear();
+
       const sockets = onlineUsers.get(userId);
       if (sockets) {
         sockets.delete(socket.id);

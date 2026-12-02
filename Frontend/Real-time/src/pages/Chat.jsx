@@ -23,6 +23,7 @@ export default function Chat() {
 
   const socketRef = useRef(null);
   const selectedUserIdRef = useRef(null);
+  const typingTimersRef = useRef(new Map());
 
   useEffect(() => {
     selectedUserIdRef.current = selectedUser?._id || null;
@@ -133,7 +134,23 @@ export default function Chat() {
       setOnlineUserIds(new Set(ids));
     });
 
+    const clearTypingFor = (senderId) => {
+      const existingTimer = typingTimersRef.current.get(senderId);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        typingTimersRef.current.delete(senderId);
+      }
+      setTypingUserIds((prev) => {
+        if (!prev.has(senderId)) return prev;
+        const next = new Set(prev);
+        next.delete(senderId);
+        return next;
+      });
+    };
+
     socket.on("receiveMessage", (msg) => {
+      clearTypingFor(msg.sender);
+
       const activeId = selectedUserIdRef.current;
       const belongsToActiveChat =
         activeId && (msg.sender === activeId || msg.receiver === activeId);
@@ -177,18 +194,28 @@ export default function Chat() {
     });
 
     socket.on("userTyping", ({ senderId }) => {
-      setTypingUserIds((prev) => new Set(prev).add(senderId));
+      setTypingUserIds((prev) => {
+        const next = new Set(prev);
+        next.add(senderId);
+        return next;
+      });
+
+      const prevTimer = typingTimersRef.current.get(senderId);
+      if (prevTimer) clearTimeout(prevTimer);
+      typingTimersRef.current.set(
+        senderId,
+        setTimeout(() => clearTypingFor(senderId), 3500)
+      );
     });
 
     socket.on("userStopTyping", ({ senderId }) => {
-      setTypingUserIds((prev) => {
-        const next = new Set(prev);
-        next.delete(senderId);
-        return next;
-      });
+      clearTypingFor(senderId);
     });
 
+    const timersMap = typingTimersRef.current;
     return () => {
+      timersMap.forEach((timer) => clearTimeout(timer));
+      timersMap.clear();
       socket.disconnect();
       socketRef.current = null;
     };
@@ -317,12 +344,13 @@ export default function Chat() {
     }
   };
 
-  const handleTyping = (isTyping) => {
-    if (!socketRef.current?.connected || !selectedUser) return;
+  const handleTyping = useCallback((isTyping) => {
+    const targetId = selectedUserIdRef.current;
+    if (!socketRef.current?.connected || !targetId) return;
     socketRef.current.emit(isTyping ? "typing" : "stopTyping", {
-      receiverId: selectedUser._id,
+      receiverId: targetId,
     });
-  };
+  }, []);
 
   return (
     <div className="h-screen bg-[#e8e8e8] flex items-center justify-center p-2 md:p-4">
@@ -333,6 +361,7 @@ export default function Chat() {
           onSelectUser={handleSelectUser}
           onOpenAddFriend={() => setShowAddFriend(true)}
           onlineUserIds={onlineUserIds}
+          typingUserIds={typingUserIds}
           loadingUsers={loadingUsers}
         />
         <ChatArea

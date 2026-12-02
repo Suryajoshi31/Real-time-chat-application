@@ -12,6 +12,7 @@ export default function Sidebar({
   onSelectUser,
   onOpenAddFriend,
   onlineUserIds,
+  typingUserIds,
   loadingUsers,
 }) {
   const [search, setSearch] = useState("");
@@ -150,9 +151,15 @@ export default function Sidebar({
                       {formatSidebarTime(chatUser.lastMessageTime)}
                     </span>
                   </div>
-                  <p className="text-xs text-gray-500 truncate mt-0.5">
-                    {chatUser.lastMessage || "Say hello to start chatting"}
-                  </p>
+                  {typingUserIds?.has(chatUser._id) ? (
+                    <p className="text-xs text-[#6b7a3a] font-medium italic truncate mt-0.5">
+                      typing...
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-500 truncate mt-0.5">
+                      {chatUser.lastMessage || "Say hello to start chatting"}
+                    </p>
+                  )}
                 </div>
 
                 {/* Unread badge */}

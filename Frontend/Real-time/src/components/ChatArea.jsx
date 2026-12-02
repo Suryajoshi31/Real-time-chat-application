@@ -56,21 +56,54 @@ export default function ChatArea({
   const [sendError, setSendError] = useState("");
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const lastTypingEmitRef = useRef(0);
+  const isTypingActiveRef = useRef(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
+  useEffect(() => {
+    return () => {
+      clearTimeout(typingTimeoutRef.current);
+      if (isTypingActiveRef.current) {
+        isTypingActiveRef.current = false;
+        onTyping?.(false);
+      }
+    };
+  }, [onTyping]);
+
+  const stopTypingNow = () => {
+    clearTimeout(typingTimeoutRef.current);
+    if (isTypingActiveRef.current) {
+      isTypingActiveRef.current = false;
+      lastTypingEmitRef.current = 0;
+      onTyping?.(false);
+    }
+  };
+
   const handleChange = (e) => {
-    setText(e.target.value);
+    const value = e.target.value;
+    setText(value);
     if (!selectedUser) return;
 
-    onTyping?.(true);
+    if (!value.trim()) {
+      stopTypingNow();
+      return;
+    }
+
+    const now = Date.now();
+    if (!isTypingActiveRef.current || now - lastTypingEmitRef.current > 700) {
+      isTypingActiveRef.current = true;
+      lastTypingEmitRef.current = now;
+      onTyping?.(true);
+    }
+
     clearTimeout(typingTimeoutRef.current);
     typingTimeoutRef.current = setTimeout(() => {
-      onTyping?.(false);
-    }, 1200);
+      stopTypingNow();
+    }, 1500);
   };
 
   const handleFileSelect = (e) => {
@@ -111,8 +144,7 @@ export default function ChatArea({
     setSending(true);
     setSendError("");
     setShowEmojiPicker(false);
-    clearTimeout(typingTimeoutRef.current);
-    onTyping?.(false);
+    stopTypingNow();
 
     const result = await onSendMessage(trimmed, pendingAttachment);
     if (result?.ok) {
@@ -392,8 +424,15 @@ export default function ChatArea({
 
         {isTyping && (
           <div className="flex justify-start">
-            <div className="bg-white shadow-sm border border-gray-100 px-4 py-2.5 rounded-2xl rounded-bl-sm text-xs text-gray-500">
-              {selectedUser.name} is typing...
+            <div className="bg-white shadow-sm border border-gray-100 px-4 py-3 rounded-2xl rounded-bl-sm flex items-center gap-2">
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-[#9ab82c] animate-bounce [animation-delay:0ms]"></span>
+                <span className="w-2 h-2 rounded-full bg-[#9ab82c] animate-bounce [animation-delay:150ms]"></span>
+                <span className="w-2 h-2 rounded-full bg-[#9ab82c] animate-bounce [animation-delay:300ms]"></span>
+              </div>
+              <span className="text-xs text-gray-500">
+                {selectedUser.name} is typing...
+              </span>
             </div>
           </div>
         )}
