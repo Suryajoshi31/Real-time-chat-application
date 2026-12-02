@@ -68,7 +68,7 @@ export default function ConversationInfoPanel({
 
   return (
     <>
-      <div className="w-full md:w-[320px] border-l border-gray-200 bg-white flex flex-col shrink-0">
+      <div className="w-full md:w-[320px] h-full min-h-0 border-l-0 md:border-l border-gray-200 bg-white flex flex-col shrink-0">
         {/* Header */}
         <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
           <h3 className="text-sm font-bold text-gray-900">

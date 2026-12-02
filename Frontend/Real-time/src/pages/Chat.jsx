@@ -354,8 +354,8 @@ export default function Chat() {
   }, []);
 
   return (
-    <div className="h-screen bg-[#e8e8e8] flex items-center justify-center p-2 md:p-4">
-      <div className="bg-white rounded-2xl shadow-lg w-full max-w-6xl h-[95vh] flex overflow-hidden">
+    <div className="h-[100dvh] bg-[#e8e8e8] flex items-center justify-center p-0 md:p-4 overflow-hidden">
+      <div className="bg-white rounded-none md:rounded-2xl shadow-lg w-full max-w-6xl h-full md:h-[95dvh] flex overflow-hidden">
         <Sidebar
           users={users}
           selectedUser={selectedUser}

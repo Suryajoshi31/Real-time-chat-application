@@ -109,10 +109,10 @@ export default function AddFriendModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+        <div className="px-5 sm:px-6 py-4 border-b border-gray-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 rounded-full bg-[#c8e64a] flex items-center justify-center">
               <svg
@@ -157,7 +157,7 @@ export default function AddFriendModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleAddFriend} className="p-6 space-y-4">
+        <form onSubmit={handleAddFriend} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-600 text-xs rounded-xl p-3">
               {error}

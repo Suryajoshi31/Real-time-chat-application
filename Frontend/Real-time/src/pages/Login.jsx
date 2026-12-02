@@ -39,8 +39,8 @@ export default function Login({ onSwitchToRegister }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#e8e8e8] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-lg w-full max-w-md p-8 md:p-10">
+    <div className="min-h-[100dvh] bg-[#e8e8e8] flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-lg w-full max-w-md p-6 sm:p-8 md:p-10">
         {/* Logo */}
         <div className="flex items-center gap-2 mb-6">
           <div className="w-6 h-6 rounded-full bg-[#c8e64a] flex items-center justify-center">

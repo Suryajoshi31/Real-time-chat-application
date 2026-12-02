@@ -177,7 +177,7 @@ export default function ChatArea({
     <div
       className={`${
         showInfoPanel ? "hidden md:flex" : "flex"
-      } flex-1 flex-col bg-[#fafafa] rounded-2xl md:rounded-l-none ${
+      } flex-1 h-full min-h-0 flex-col bg-[#fafafa] rounded-none md:rounded-l-none ${
         showInfoPanel ? "md:rounded-r-none" : "md:rounded-r-2xl"
       } min-w-0`}
     >
@@ -272,7 +272,7 @@ export default function ChatArea({
       </div>
 
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 md:px-6 py-4 space-y-3">
         {loadingMessages ? (
           <div className="h-full flex items-center justify-center text-sm text-gray-400">
             Loading messages...
@@ -310,7 +310,7 @@ export default function ChatArea({
                   className={`flex ${isSent ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className={`max-w-[75%] px-4 py-2.5 rounded-2xl break-words ${
+                    className={`max-w-[85%] sm:max-w-[75%] min-w-0 px-3.5 sm:px-4 py-2.5 rounded-2xl [overflow-wrap:anywhere] ${
                       isSent
                         ? "bg-[#c8e64a] rounded-br-sm"
                         : "bg-white shadow-sm border border-gray-100 rounded-bl-sm"
@@ -441,10 +441,10 @@ export default function ChatArea({
       </div>
 
       {/* Message Input */}
-      <div className="px-4 md:px-6 py-4 bg-white border-t border-gray-200 relative">
+      <div className="px-3 sm:px-4 md:px-6 py-3 md:py-4 bg-white border-t border-gray-200 relative shrink-0">
         {/* Emoji Picker Popover */}
         {showEmojiPicker && (
-          <div className="absolute bottom-20 left-12 bg-white border border-gray-200 rounded-2xl shadow-lg p-2 flex gap-1.5 z-20">
+          <div className="absolute bottom-16 left-2 right-2 sm:bottom-20 sm:left-12 sm:right-auto bg-white border border-gray-200 rounded-2xl shadow-lg p-2 flex flex-wrap gap-1.5 z-20">
             {QUICK_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
@@ -501,7 +501,7 @@ export default function ChatArea({
           <p className="text-xs text-red-500 mb-2">{sendError}</p>
         )}
 
-        <form onSubmit={handleSend} className="flex items-center gap-3">
+        <form onSubmit={handleSend} className="flex items-center gap-2 sm:gap-3 min-w-0">
           <input
             ref={fileInputRef}
             type="file"
@@ -561,7 +561,7 @@ export default function ChatArea({
             value={text}
             onChange={handleChange}
             placeholder={`Message ${selectedUser.name}...`}
-            className="flex-1 px-4 py-2.5 bg-gray-100 rounded-xl text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#c8e64a] transition"
+            className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 bg-gray-100 rounded-xl text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#c8e64a] transition"
           />
 
           {/* Send Button */}

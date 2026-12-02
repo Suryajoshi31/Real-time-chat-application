@@ -33,7 +33,7 @@ export default function Sidebar({
     <div
       className={`${
         selectedUser ? "hidden md:flex" : "flex"
-      } w-full md:w-[360px] lg:w-[400px] border-r border-gray-200 flex-col bg-white rounded-l-2xl shrink-0`}
+      } w-full md:w-[360px] lg:w-[400px] h-full min-h-0 border-r-0 md:border-r border-gray-200 flex-col bg-white rounded-none md:rounded-l-2xl shrink-0`}
     >
       {/* Header */}
       <div className="px-5 py-4 flex items-center justify-between">
