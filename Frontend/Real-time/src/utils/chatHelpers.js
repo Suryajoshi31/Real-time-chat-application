@@ -7,6 +7,8 @@ const AVATAR_COLORS = [
   "bg-orange-200",
 ];
 
+const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/gi;
+
 /**
  * Return up to 2 uppercase initials for a user's display name.
  */
@@ -75,4 +77,40 @@ export function formatDateLabel(isoDate) {
   return date
     .toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })
     .toUpperCase();
+}
+
+/**
+ * Format byte count into human-readable file size.
+ */
+export function formatFileSize(bytes = 0) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Extract clean HTTP/HTTPS URLs from a message string.
+ */
+export function extractLinks(text = "") {
+  if (!text) return [];
+  const matches = text.match(URL_REGEX) || [];
+  return matches.map((url) => url.replace(/[.,!?;:)]+$/, ""));
+}
+
+/**
+ * Build a concise sidebar preview string for text or attachment messages.
+ */
+export function getMessagePreview(msg, currentUserId) {
+  const prefix = msg.sender === currentUserId ? "You: " : "";
+  if (msg.text) return `${prefix}${msg.text}`;
+  if (msg.attachment) {
+    let label = `Sent a file: ${msg.attachment.name}`;
+    if (msg.attachment.kind === "media") {
+      label = msg.attachment.mimeType?.startsWith("video/")
+        ? "Sent a video"
+        : "Sent a photo";
+    }
+    return `${prefix}${label}`;
+  }
+  return "";
 }

@@ -3,6 +3,9 @@ import { io } from "socket.io-client";
 import { useAuth } from "../context/AuthContext";
 import Sidebar from "../components/Sidebar";
 import ChatArea from "../components/ChatArea";
+import AddFriendModal from "../components/AddFriendModal";
+import ConversationInfoPanel from "../components/ConversationInfoPanel";
+import { getMessagePreview } from "../utils/chatHelpers";
 
 const API_BASE = "http://localhost:5000";
 
@@ -15,6 +18,8 @@ export default function Chat() {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState(new Set());
   const [typingUserIds, setTypingUserIds] = useState(new Set());
+  const [showAddFriend, setShowAddFriend] = useState(false);
+  const [showInfoPanel, setShowInfoPanel] = useState(false);
 
   const socketRef = useRef(null);
   const selectedUserIdRef = useRef(null);
@@ -26,7 +31,7 @@ export default function Chat() {
   const token = user?.token;
   const currentUserId = user?._id;
 
-  // Fetch all other users from backend
+  // Fetch sidebar contacts from backend
   const fetchUsers = useCallback(async () => {
     if (!token) return;
     try {
@@ -93,7 +98,7 @@ export default function Chat() {
           if (u._id !== otherUserId) return u;
           return {
             ...u,
-            lastMessage: isFromMe ? `You: ${msg.text}` : msg.text,
+            lastMessage: getMessagePreview(msg, currentUserId),
             lastMessageTime: msg.createdAt,
             unreadCount:
               !isFromMe && !isOpenChat ? (u.unreadCount || 0) + 1 : 0,
@@ -128,14 +133,6 @@ export default function Chat() {
       setOnlineUserIds(new Set(ids));
     });
 
-    socket.on("userRegistered", (newUser) => {
-      if (newUser._id === currentUserId) return;
-      setUsers((prev) => {
-        if (prev.some((u) => u._id === newUser._id)) return prev;
-        return [...prev, newUser];
-      });
-    });
-
     socket.on("receiveMessage", (msg) => {
       const activeId = selectedUserIdRef.current;
       const belongsToActiveChat =
@@ -165,6 +162,20 @@ export default function Chat() {
       }
     });
 
+    socket.on("conversationDeleted", ({ byUserId, otherUserId }) => {
+      const peerId = byUserId === currentUserId ? otherUserId : byUserId;
+      if (peerId === selectedUserIdRef.current) {
+        setMessages([]);
+      }
+      setUsers((prev) =>
+        prev.map((u) =>
+          u._id === peerId
+            ? { ...u, lastMessage: "", lastMessageTime: null, unreadCount: 0 }
+            : u
+        )
+      );
+    });
+
     socket.on("userTyping", ({ senderId }) => {
       setTypingUserIds((prev) => new Set(prev).add(senderId));
     });
@@ -186,6 +197,7 @@ export default function Chat() {
   // Load conversation history whenever selectedUser changes
   const handleSelectUser = async (targetUser) => {
     setSelectedUser(targetUser);
+    setShowInfoPanel(false);
     setLoadingMessages(true);
     setMessages([]);
 
@@ -198,7 +210,7 @@ export default function Chat() {
 
     try {
       const res = await fetch(`${API_BASE}/api/messages/${targetUser._id}`, {
-        headers: { Authorization: `Bearer ${user.token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.status === 401) {
         logout();
@@ -214,8 +226,20 @@ export default function Chat() {
     }
   };
 
+  // Add or update friend from AddFriendModal and open chat
+  const handleFriendAdded = (addedFriend) => {
+    setUsers((prev) => {
+      const exists = prev.some((u) => u._id === addedFriend._id);
+      if (exists) {
+        return prev.map((u) => (u._id === addedFriend._id ? addedFriend : u));
+      }
+      return [addedFriend, ...prev];
+    });
+    handleSelectUser(addedFriend);
+  };
+
   // Send message over Socket.IO (with REST fallback if socket is reconnecting)
-  const handleSendMessage = async (text) => {
+  const handleSendMessage = async (text, attachment = null) => {
     if (!selectedUser) return { ok: false, message: "No user selected" };
     const receiverId = selectedUser._id;
 
@@ -223,7 +247,7 @@ export default function Chat() {
       return new Promise((resolve) => {
         socketRef.current.emit(
           "sendMessage",
-          { receiverId, text },
+          { receiverId, text, attachment },
           (response) => {
             if (response?.ok && response.message) {
               setMessages((prev) => {
@@ -246,9 +270,9 @@ export default function Chat() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${user.token}`,
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, attachment }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -262,6 +286,34 @@ export default function Chat() {
       return { ok: true, message: data };
     } catch (error) {
       return { ok: false, message: error.message };
+    }
+  };
+
+  // Delete all messages in the selected conversation
+  const handleDeleteConversation = async () => {
+    if (!selectedUser) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/messages/${selectedUser._id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.status === 401) {
+        logout();
+        return;
+      }
+      if (!res.ok) throw new Error("Failed to delete conversation");
+
+      setMessages([]);
+      setUsers((prev) =>
+        prev.map((u) =>
+          u._id === selectedUser._id
+            ? { ...u, lastMessage: "", lastMessageTime: null, unreadCount: 0 }
+            : u
+        )
+      );
+      setShowInfoPanel(false);
+    } catch (error) {
+      console.error("Delete conversation error:", error);
     }
   };
 
@@ -279,22 +331,45 @@ export default function Chat() {
           users={users}
           selectedUser={selectedUser}
           onSelectUser={handleSelectUser}
+          onOpenAddFriend={() => setShowAddFriend(true)}
           onlineUserIds={onlineUserIds}
           loadingUsers={loadingUsers}
         />
         <ChatArea
           key={selectedUser?._id || "empty"}
           selectedUser={selectedUser}
-          currentUserId={user?._id}
+          currentUserId={currentUserId}
           messages={messages}
           loadingMessages={loadingMessages}
           isOnline={selectedUser ? onlineUserIds.has(selectedUser._id) : false}
           isTyping={selectedUser ? typingUserIds.has(selectedUser._id) : false}
+          showInfoPanel={showInfoPanel}
+          onToggleInfo={() => setShowInfoPanel((prev) => !prev)}
           onSendMessage={handleSendMessage}
           onTyping={handleTyping}
-          onBack={() => setSelectedUser(null)}
+          onBack={() => {
+            setSelectedUser(null);
+            setShowInfoPanel(false);
+          }}
         />
+        {selectedUser && showInfoPanel && (
+          <ConversationInfoPanel
+            selectedUser={selectedUser}
+            isOnline={onlineUserIds.has(selectedUser._id)}
+            messages={messages}
+            onClose={() => setShowInfoPanel(false)}
+            onDeleteConversation={handleDeleteConversation}
+          />
+        )}
       </div>
+
+      <AddFriendModal
+        isOpen={showAddFriend}
+        token={token}
+        onlineUserIds={onlineUserIds}
+        onClose={() => setShowAddFriend(false)}
+        onFriendAdded={handleFriendAdded}
+      />
     </div>
   );
 }

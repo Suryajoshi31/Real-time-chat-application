@@ -4,7 +4,37 @@ import {
   getAvatarColor,
   formatMessageTime,
   formatDateLabel,
+  formatFileSize,
 } from "../utils/chatHelpers";
+
+const QUICK_EMOJIS = ["😀", "😂", "❤️", "👍", "🔥", "🎉", "🙏", "😎", "👋", "✨"];
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function renderTextWithLinks(text, isSent) {
+  const parts = text.split(/(https?:\/\/[^\s<>"{}|\\^`[\]]+)/gi);
+  return parts.map((part, idx) => {
+    if (/^https?:\/\//i.test(part)) {
+      const cleanUrl = part.replace(/[.,!?;:)]+$/, "");
+      const trailing = part.slice(cleanUrl.length);
+      return (
+        <span key={idx}>
+          <a
+            href={cleanUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`underline break-all ${
+              isSent ? "text-gray-900 font-medium" : "text-blue-600"
+            }`}
+          >
+            {cleanUrl}
+          </a>
+          {trailing}
+        </span>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
 
 export default function ChatArea({
   selectedUser,
@@ -13,15 +43,20 @@ export default function ChatArea({
   loadingMessages,
   isOnline,
   isTyping,
+  showInfoPanel,
+  onToggleInfo,
   onSendMessage,
   onTyping,
   onBack,
 }) {
   const [text, setText] = useState("");
+  const [pendingAttachment, setPendingAttachment] = useState(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -38,19 +73,51 @@ export default function ChatArea({
     }, 1200);
   };
 
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setSendError("File size must be 5 MB or less.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const mimeType = file.type || "application/octet-stream";
+      const isMedia =
+        mimeType.startsWith("image/") || mimeType.startsWith("video/");
+      setPendingAttachment({
+        url: reader.result,
+        name: file.name,
+        mimeType,
+        size: file.size,
+        kind: isMedia ? "media" : "file",
+      });
+      setSendError("");
+    };
+    reader.onerror = () => {
+      setSendError("Could not read selected file.");
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSend = async (e) => {
     e.preventDefault();
     const trimmed = text.trim();
-    if (!trimmed || !selectedUser || sending) return;
+    if ((!trimmed && !pendingAttachment) || !selectedUser || sending) return;
 
     setSending(true);
     setSendError("");
+    setShowEmojiPicker(false);
     clearTimeout(typingTimeoutRef.current);
     onTyping?.(false);
 
-    const result = await onSendMessage(trimmed);
+    const result = await onSendMessage(trimmed, pendingAttachment);
     if (result?.ok) {
       setText("");
+      setPendingAttachment(null);
     } else {
       setSendError(result?.message || "Failed to send message");
     }
@@ -67,15 +134,21 @@ export default function ChatArea({
           Select a conversation
         </h2>
         <p className="text-sm text-gray-500 max-w-xs">
-          Pick a user from the sidebar on the left to start sending instant
-          real-time messages.
+          Pick a friend from the sidebar or click + to add a new friend and
+          start messaging.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-[#fafafa] rounded-2xl md:rounded-l-none md:rounded-r-2xl min-w-0">
+    <div
+      className={`${
+        showInfoPanel ? "hidden md:flex" : "flex"
+      } flex-1 flex-col bg-[#fafafa] rounded-2xl md:rounded-l-none ${
+        showInfoPanel ? "md:rounded-r-none" : "md:rounded-r-2xl"
+      } min-w-0`}
+    >
       {/* Chat Header */}
       <div className="px-4 md:px-6 py-4 flex items-center justify-between border-b border-gray-200 bg-white">
         <div className="flex items-center gap-3 min-w-0">
@@ -137,6 +210,33 @@ export default function ChatArea({
             </p>
           </div>
         </div>
+
+        {/* Info Icon Button (Top Right of Chat Box) */}
+        <button
+          type="button"
+          onClick={onToggleInfo}
+          className={`w-9 h-9 flex items-center justify-center rounded-xl border transition cursor-pointer ${
+            showInfoPanel
+              ? "bg-[#f4fad9] border-[#c8e64a] text-gray-900"
+              : "border-gray-200 hover:bg-gray-100 text-gray-500"
+          }`}
+          title="Conversation info (media, files, links & delete)"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-5 h-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+        </button>
       </div>
 
       {/* Messages Area */}
@@ -184,13 +284,74 @@ export default function ChatArea({
                         : "bg-white shadow-sm border border-gray-100 rounded-bl-sm"
                     }`}
                   >
-                    <p
-                      className={`text-sm ${
-                        isSent ? "text-gray-900" : "text-gray-800"
-                      }`}
-                    >
-                      {msg.text}
-                    </p>
+                    {/* Attachment rendering */}
+                    {msg.attachment?.url &&
+                      (msg.attachment.kind === "media" ? (
+                        <div className="mb-1.5">
+                          {msg.attachment.mimeType?.startsWith("video/") ? (
+                            <video
+                              src={msg.attachment.url}
+                              controls
+                              className="rounded-xl max-h-60 max-w-full"
+                            />
+                          ) : (
+                            <a
+                              href={msg.attachment.url}
+                              download={msg.attachment.name}
+                              title="Click to download image"
+                            >
+                              <img
+                                src={msg.attachment.url}
+                                alt={msg.attachment.name}
+                                className="rounded-xl max-h-60 max-w-full object-cover"
+                              />
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <a
+                          href={msg.attachment.url}
+                          download={msg.attachment.name}
+                          className={`flex items-center gap-2.5 p-2 rounded-xl mb-1.5 ${
+                            isSent ? "bg-[#b9d73b]" : "bg-gray-100"
+                          }`}
+                        >
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            className="w-5 h-5 text-gray-700 shrink-0"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"
+                            />
+                          </svg>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-gray-900 truncate">
+                              {msg.attachment.name}
+                            </p>
+                            <p className="text-[10px] text-gray-600">
+                              {formatFileSize(msg.attachment.size)}
+                            </p>
+                          </div>
+                        </a>
+                      ))}
+
+                    {/* Text with clickable links */}
+                    {msg.text && (
+                      <p
+                        className={`text-sm ${
+                          isSent ? "text-gray-900" : "text-gray-800"
+                        }`}
+                      >
+                        {renderTextWithLinks(msg.text, isSent)}
+                      </p>
+                    )}
+
                     <div
                       className={`flex items-center gap-1 mt-1 ${
                         isSent ? "justify-end" : "justify-start"
@@ -241,16 +402,80 @@ export default function ChatArea({
       </div>
 
       {/* Message Input */}
-      <div className="px-4 md:px-6 py-4 bg-white border-t border-gray-200">
+      <div className="px-4 md:px-6 py-4 bg-white border-t border-gray-200 relative">
+        {/* Emoji Picker Popover */}
+        {showEmojiPicker && (
+          <div className="absolute bottom-20 left-12 bg-white border border-gray-200 rounded-2xl shadow-lg p-2 flex gap-1.5 z-20">
+            {QUICK_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => {
+                  setText((prev) => prev + emoji);
+                  setShowEmojiPicker(false);
+                }}
+                className="w-8 h-8 hover:bg-gray-100 rounded-lg text-lg flex items-center justify-center cursor-pointer"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Pending Attachment Preview */}
+        {pendingAttachment && (
+          <div className="mb-2.5 px-3 py-2 bg-gray-100 rounded-xl flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {pendingAttachment.kind === "media" &&
+              pendingAttachment.mimeType?.startsWith("image/") ? (
+                <img
+                  src={pendingAttachment.url}
+                  alt={pendingAttachment.name}
+                  className="w-9 h-9 rounded-lg object-cover shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-gray-600 shrink-0 text-xs font-bold">
+                  FILE
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-gray-800 truncate">
+                  {pendingAttachment.name}
+                </p>
+                <p className="text-[10px] text-gray-500">
+                  {formatFileSize(pendingAttachment.size)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPendingAttachment(null)}
+              className="text-gray-400 hover:text-gray-600 text-xs px-1.5 cursor-pointer"
+              title="Remove attachment"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {sendError && (
           <p className="text-xs text-red-500 mb-2">{sendError}</p>
         )}
+
         <form onSubmit={handleSend} className="flex items-center gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileSelect}
+            className="hidden"
+          />
+
           {/* Attachment Button */}
           <button
             type="button"
+            onClick={() => fileInputRef.current?.click()}
             className="text-gray-400 hover:text-gray-600 transition cursor-pointer shrink-0"
-            title="Attach file (coming soon)"
+            title="Attach media or file"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -271,8 +496,9 @@ export default function ChatArea({
           {/* Emoji Button */}
           <button
             type="button"
+            onClick={() => setShowEmojiPicker((prev) => !prev)}
             className="text-gray-400 hover:text-gray-600 transition cursor-pointer shrink-0"
-            title="Emoji (coming soon)"
+            title="Insert emoji"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -302,7 +528,7 @@ export default function ChatArea({
           {/* Send Button */}
           <button
             type="submit"
-            disabled={!text.trim() || sending}
+            disabled={(!text.trim() && !pendingAttachment) || sending}
             className="w-10 h-10 rounded-full bg-[#c8e64a] hover:bg-[#b8d63a] disabled:opacity-50 flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <svg

@@ -14,16 +14,40 @@ const formatMessage = (msg) => ({
   _id: msg._id.toString(),
   sender: msg.sender.toString(),
   receiver: msg.receiver.toString(),
-  text: msg.text,
+  text: msg.text || "",
+  attachment: msg.attachment || null,
   read: msg.read,
   createdAt: msg.createdAt,
 });
 
+const sanitizeAttachment = (attachment) => {
+  if (!attachment || typeof attachment.url !== "string" || !attachment.url) {
+    return null;
+  }
+  const mimeType =
+    typeof attachment.mimeType === "string"
+      ? attachment.mimeType
+      : "application/octet-stream";
+  const isMedia =
+    mimeType.startsWith("image/") || mimeType.startsWith("video/");
+  return {
+    url: attachment.url,
+    name:
+      typeof attachment.name === "string" && attachment.name.trim()
+        ? attachment.name.trim()
+        : "attachment",
+    mimeType,
+    size: typeof attachment.size === "number" ? attachment.size : 0,
+    kind: isMedia ? "media" : "file",
+  };
+};
+
 const initSocket = (httpServer) => {
   io = new Server(httpServer, {
+    maxHttpBufferSize: 10 * 1024 * 1024, // 10 MB for media/file attachments
     cors: {
       origin: "*",
-      methods: ["GET", "POST"],
+      methods: ["GET", "POST", "DELETE"],
     },
   });
 
@@ -61,38 +85,47 @@ const initSocket = (httpServer) => {
     onlineUsers.get(userId).add(socket.id);
     io.emit("onlineUsers", getOnlineUserIds());
 
-    // Handle sending a real-time message
-    socket.on("sendMessage", async ({ receiverId, text }, callback) => {
-      try {
-        if (!receiverId || !mongoose.Types.ObjectId.isValid(receiverId)) {
-          return callback?.({ ok: false, message: "Invalid receiver" });
+    // Handle sending a real-time message (text and/or attachment)
+    socket.on(
+      "sendMessage",
+      async ({ receiverId, text, attachment }, callback) => {
+        try {
+          if (!receiverId || !mongoose.Types.ObjectId.isValid(receiverId)) {
+            return callback?.({ ok: false, message: "Invalid receiver" });
+          }
+
+          const trimmedText = typeof text === "string" ? text.trim() : "";
+          const cleanAttachment = sanitizeAttachment(attachment);
+
+          if (!trimmedText && !cleanAttachment) {
+            return callback?.({
+              ok: false,
+              message: "Message cannot be empty",
+            });
+          }
+
+          const saved = await Message.create({
+            sender: userId,
+            receiver: receiverId,
+            text: trimmedText,
+            attachment: cleanAttachment,
+          });
+
+          const payload = formatMessage(saved);
+
+          // Deliver instantly to User B (all connected tabs/sockets)
+          io.to(receiverId.toString()).emit("receiveMessage", payload);
+
+          // Sync to sender's other tabs (excluding the sending socket)
+          socket.to(userId).emit("receiveMessage", payload);
+
+          callback?.({ ok: true, message: payload });
+        } catch (error) {
+          console.error("Socket sendMessage error:", error);
+          callback?.({ ok: false, message: "Failed to send message" });
         }
-
-        const trimmedText = typeof text === "string" ? text.trim() : "";
-        if (!trimmedText) {
-          return callback?.({ ok: false, message: "Message cannot be empty" });
-        }
-
-        const saved = await Message.create({
-          sender: userId,
-          receiver: receiverId,
-          text: trimmedText,
-        });
-
-        const payload = formatMessage(saved);
-
-        // Deliver instantly to User B (all connected tabs/sockets)
-        io.to(receiverId.toString()).emit("receiveMessage", payload);
-
-        // Sync to sender's other tabs (excluding the sending socket)
-        socket.to(userId).emit("receiveMessage", payload);
-
-        callback?.({ ok: true, message: payload });
-      } catch (error) {
-        console.error("Socket sendMessage error:", error);
-        callback?.({ ok: false, message: "Failed to send message" });
       }
-    });
+    );
 
     // Mark incoming messages from senderId as read
     socket.on("markAsRead", async ({ senderId }) => {
@@ -121,7 +154,9 @@ const initSocket = (httpServer) => {
 
     socket.on("stopTyping", ({ receiverId }) => {
       if (receiverId) {
-        io.to(receiverId.toString()).emit("userStopTyping", { senderId: userId });
+        io.to(receiverId.toString()).emit("userStopTyping", {
+          senderId: userId,
+        });
       }
     });
 
@@ -140,4 +175,10 @@ const initSocket = (httpServer) => {
   return io;
 };
 
-module.exports = { initSocket, getOnlineUserIds, getIO, formatMessage };
+module.exports = {
+  initSocket,
+  getOnlineUserIds,
+  getIO,
+  formatMessage,
+  sanitizeAttachment,
+};
